@@ -82,44 +82,44 @@ jobs:
         if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: .github/workflows/kernel-source.sh "$KERNEL_VERSION"
 
-      - name: Extract and prepare kernel tree
+            - name: Extract and prepare kernel tree
         run: |
           tar xf "linux-${KERNEL_VERSION}.tar.xz"
           patches/prepare.sh "linux-${KERNEL_VERSION}"
 
-            - name: Enable experimental SATA PMP
+      - name: Enable experimental SATA PMP
+        run: |
+          KDIR="linux-${KERNEL_VERSION}"
+          sed -i '/\[board_ahci_al\] = {/,/},/s/AHCI_HFLAG_NO_PMP | //g' "$KDIR/drivers/ata/ahci.c"
+          grep -A6 'board_ahci_al] = ' "$KDIR/drivers/ata/ahci.c"
+          if grep -A6 'board_ahci_al] = ' "$KDIR/drivers/ata/ahci.c" | grep -q AHCI_HFLAG_NO_PMP; then
+            echo "ERROR: PMP restriction was not removed"
+            exit 1
+          fi
+
+      - name: Build kernel (${{ matrix.target.name }})
         run: |
           KDIR="linux-${KERNEL_VERSION}"
 
-          python3 - "$KDIR/drivers/ata/ahci.c" <<'PY'
-          import sys
-          from pathlib import Path
-
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          start = s.index("[board_ahci_al] = {")
-          end = s.index("},", start)
-          block = s[start:end]
-          assert "AHCI_HFLAG_NO_PMP | " in block
-          block = block.replace("AHCI_HFLAG_NO_PMP | ", "", 1)
-          p.write_text(s[:start] + block + s[end:])
-          print("Annapurna Labs PMP restriction removed")
-          PY
-
-          "$KDIR/scripts/config" \
-            --file "$KDIR/arch/arm64/configs/${{ matrix.target.defconfig }}" \
-            --enable SATA_PMP
-
-          grep -A6 'board_ahci_al] = ' \
-            "$KDIR/drivers/ata/- name: Build kernel (${{ matrix.target.name }})
-        run: |
-          make -C "linux-${KERNEL_VERSION}" \
+          make -C "$KDIR" \
             ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
             mrproper
-          make -C "linux-${KERNEL_VERSION}" \
+
+          make -C "$KDIR" \
             ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
             ${{ matrix.target.defconfig }}
-          make -C "linux-${KERNEL_VERSION}" \
+
+          "$KDIR/scripts/config" \
+            --file "$KDIR/.config" \
+            --enable SATA_PMP
+
+          make -C "$KDIR" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            olddefconfig
+
+          grep '^CONFIG_SATA_PMP=y' "$KDIR/.config"
+
+          make -C "$KDIR" \
             ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
             -j"$(nproc)" Image dtbs modules
 
