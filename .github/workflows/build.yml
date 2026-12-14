@@ -111,9 +111,7 @@ jobs:
             --enable SATA_PMP
 
           grep -A6 'board_ahci_al] = ' \
-            "$KDIR/drivers/ata/ahci.c"
-
-      - name: Build kernel (${{ matrix.target.name }})
+            "$KDIR/drivers/ata/- name: Build kernel (${{ matrix.target.name }})
         run: |
           make -C "linux-${KERNEL_VERSION}" \
             ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
