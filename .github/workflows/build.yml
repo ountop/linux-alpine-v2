@@ -82,7 +82,7 @@ jobs:
         if: steps.kernel-cache.outputs.cache-hit != 'true'
         run: .github/workflows/kernel-source.sh "$KERNEL_VERSION"
 
-            - name: Extract and prepare kernel tree
+      - name: Extract and prepare kernel tree
         run: |
           tar xf "linux-${KERNEL_VERSION}.tar.xz"
           patches/prepare.sh "linux-${KERNEL_VERSION}"
