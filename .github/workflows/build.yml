@@ -87,6 +87,32 @@ jobs:
           tar xf "linux-${KERNEL_VERSION}.tar.xz"
           patches/prepare.sh "linux-${KERNEL_VERSION}"
 
+            - name: Enable experimental SATA PMP
+        run: |
+          KDIR="linux-${KERNEL_VERSION}"
+
+          python3 - "$KDIR/drivers/ata/ahci.c" <<'PY'
+          import sys
+          from pathlib import Path
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          start = s.index("[board_ahci_al] = {")
+          end = s.index("},", start)
+          block = s[start:end]
+          assert "AHCI_HFLAG_NO_PMP | " in block
+          block = block.replace("AHCI_HFLAG_NO_PMP | ", "", 1)
+          p.write_text(s[:start] + block + s[end:])
+          print("Annapurna Labs PMP restriction removed")
+          PY
+
+          "$KDIR/scripts/config" \
+            --file "$KDIR/arch/arm64/configs/${{ matrix.target.defconfig }}" \
+            --enable SATA_PMP
+
+          grep -A6 'board_ahci_al] = ' \
+            "$KDIR/drivers/ata/ahci.c"
+
       - name: Build kernel (${{ matrix.target.name }})
         run: |
           make -C "linux-${KERNEL_VERSION}" \
